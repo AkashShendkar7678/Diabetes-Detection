@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Model &amp; Health Guide — GlucoCheck{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div class="hero-badges">
+        <span class="pill-badge">Model Documentation</span>
+        <span class="pill-badge">Pima Dataset</span>
+    </div>
+    <h1>Model &amp; Feature Guide</h1>
+    <p class="hero-subtitle">
+        Understand how the Logistic Regression model evaluates each health metric, its baseline accuracy, and what every input means.
+    </p>
+</section>
+
+{% if dataset and metrics %}
+<section class="stats-grid" aria-label="Dataset and model summary">
+    <div class="card stat-card">
+        <span class="stat-label">Dataset Records</span>
+        <strong class="stat-value">{{ dataset.total }}</strong>
+        <span class="stat-sub">{{ dataset.train_size }} train &middot; {{ dataset.test_size }} test</span>
+    </div>
+    <div class="card stat-card">
+        <span class="stat-label">Test Accuracy</span>
+        <strong class="stat-value">{{ metrics.accuracy }}%</strong>
+        <span class="stat-sub">Stratified 80/20 split</span>
+    </div>
+    <div class="card stat-card">
+        <span class="stat-label">Diabetes Precision</span>
+        <strong class="stat-value">{{ metrics.precision }}%</strong>
+        <span class="stat-sub">Class 1 predictions</span>
+    </div>
+    <div class="card stat-card">
+        <span class="stat-label">Diabetes Recall</span>
+        <strong class="stat-value">{{ metrics.recall }}%</strong>
+        <span class="stat-sub">F1 Score: {{ metrics.f1 }}%</span>
+    </div>
+</section>
+
+<div class="two-col-grid">
+    <section class="card section-card">
+        <h2>Class Distribution</h2>
+        <p class="card-desc">Balance of outcomes across all {{ dataset.total }} patient records.</p>
+        <div class="dist-bar" aria-label="No diabetes {{ dataset.negative_pct }} percent, Diabetes {{ dataset.positive_pct }} percent">
+            <div class="dist-neg" style="width: {{ dataset.negative_pct }}%;"></div>
+            <div class="dist-pos" style="width: {{ dataset.positive_pct }}%;"></div>
+        </div>
+        <div class="dist-legend">
+            <div><span class="dot dot-neg"></span> No Diabetes: <strong>{{ dataset.negative }}</strong> ({{ dataset.negative_pct }}%)</div>
+            <div><span class="dot dot-pos"></span> Diabetes: <strong>{{ dataset.positive }}</strong> ({{ dataset.positive_pct }}%)</div>
+        </div>
+    </section>
+
+    <section class="card section-card">
+        <h2>Confusion Matrix</h2>
+        <p class="card-desc">Results on the held-out test set ({{ dataset.test_size }} records).</p>
+        <div class="cm-grid">
+            <div class="cm-corner"></div>
+            <div class="cm-head">Predicted: No</div>
+            <div class="cm-head">Predicted: Yes</div>
+
+            <div class="cm-head cm-row-head">Actual: No</div>
+            <div class="cm-cell cm-good">
+                <strong>{{ metrics.tn }}</strong>
+                <span>True Negative</span>
+            </div>
+            <div class="cm-cell cm-warn">
+                <strong>{{ metrics.fp }}</strong>
+                <span>False Positive</span>
+            </div>
+
+            <div class="cm-head cm-row-head">Actual: Yes</div>
+            <div class="cm-cell cm-warn">
+                <strong>{{ metrics.fn }}</strong>
+                <span>False Negative</span>
+            </div>
+            <div class="cm-cell cm-good">
+                <strong>{{ metrics.tp }}</strong>
+                <span>True Positive</span>
+            </div>
+        </div>
+    </section>
+</div>
+{% endif %}
+
+<section class="card section-card">
+    <h2>Feature Influence (Standardized Coefficients)</h2>
+    <p class="card-desc">
+        Loaded directly from <code>diabetes_model.pkl</code> (intercept: <strong>{{ intercept }}</strong>). Longer bars indicate a stronger influence on the model's log-odds per standard deviation change.
+    </p>
+    <div class="coef-chart">
+        {% for w in weights %}
+        <div class="coef-row">
+            <span class="coef-name">{{ w.label }}</span>
+            <div class="coef-track">
+                <div class="coef-bar coef-{{ w.direction }}" style="width: {{ w.bar_pct }}%;"></div>
+            </div>
+            <span class="coef-val coef-text-{{ w.direction }}">
+                {% if w.coef > 0 %}+{% endif %}{{ '%.3f'|format(w.coef) }}
+            </span>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+{% if feature_stats %}
+<section class="card section-card">
+    <h2>Detailed Feature Reference</h2>
+    <p class="card-desc">
+        Values reflect valid non-zero records. During preprocessing, zero entries in Glucose, Blood Pressure, Skin Thickness, Insulin, and BMI were treated as missing and imputed with the median.
+    </p>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Feature</th>
+                    <th>Unit</th>
+                    <th>Min</th>
+                    <th>Median</th>
+                    <th>Max</th>
+                    <th>Zeros Imputed</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for st in feature_stats %}
+                <tr>
+                    <td><strong>{{ st.label }}</strong></td>
+                    <td>{{ st.unit }}</td>
+                    <td class="num-cell">{{ st.min }}</td>
+                    <td class="num-cell">{{ st.median }}</td>
+                    <td class="num-cell">{{ st.max }}</td>
+                    <td class="num-cell">{{ st.zeros_imputed }}</td>
+                    <td>{{ st.description }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="card section-card">
+    <h2>Frequently Asked Questions</h2>
+    <div class="faq-list">
+        <details class="faq-item">
+            <summary>Is this prediction a medical diagnosis?</summary>
+            <p>No. This app is an educational machine learning project built on a baseline Logistic Regression model (~70.8% accuracy). It cannot replace lab tests or clinical evaluation by a licensed doctor.</p>
+        </details>
+        <details class="faq-item">
+            <summary>Why does the form reject 0 for Glucose, Blood Pressure, or BMI?</summary>
+            <p>In the Pima Indians Diabetes dataset, zeros in those clinical columns represented missing or unrecorded measurements rather than true zeros. Requiring positive values prevents unrealistic inputs from skewing the prediction.</p>
+        </details>
+        <details class="faq-item">
+            <summary>What is the Diabetes Pedigree Function?</summary>
+            <p>It is a numeric score that summarizes genetic likelihood of diabetes based on family history. Most records in this dataset fall between 0.08 and 2.42, with a median around 0.37.</p>
+        </details>
+        <details class="faq-item">
+            <summary>Why is recall on positive cases around 50%?</summary>
+            <p>Because the dataset is imbalanced (65.1% no-diabetes vs. 34.9% diabetes) and uses an untuned baseline Logistic Regression threshold (0.50). Tuning the classification threshold, class weighting, or testing other models are natural next improvements.</p>
+        </details>
+    </div>
+</section>
+
+<div class="cta-banner card">
+    <div>
+        <h2>Ready to try a screening estimate?</h2>
+        <p>Use your own measurements or load a sample profile in one click.</p>
+    </div>
+    <a href="{{ url_for('home') }}" class="btn-primary btn-lg">Go to Risk Check &rarr;</a>
+</div>
+{% endblock %}

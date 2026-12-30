@@ -1,162 +1,207 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Diabetes Prediction</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
+{% extends "base.html" %}
+{% block title %}GlucoCheck — Diabetes Risk Assessment{% endblock %}
 
-<body>
-
-<div class="container">
-
-    <header class="header">
-        <h1>Diabetes Prediction System</h1>
-        <p class="subtitle">Enter patient health metrics to estimate diabetes risk using Logistic Regression.</p>
-    </header>
-
-    <details class="help-box">
-        <summary>Need help? View input guide &amp; valid ranges</summary>
-        <div class="help-content">
-            <p>Hover over or tap any <strong>?</strong> icon for quick tips. Dataset reference ranges below are based on the Pima Indians Diabetes dataset:</p>
-            <ul>
-                <li><strong>Pregnancies:</strong> Number of times pregnant (0–17).</li>
-                <li><strong>Glucose:</strong> 2-hour plasma glucose concentration in mg/dL (typical: 70–199).</li>
-                <li><strong>Blood Pressure:</strong> Diastolic blood pressure in mm Hg (typical: 40–122).</li>
-                <li><strong>Skin Thickness:</strong> Triceps skin fold thickness in mm (typical: 7–99).</li>
-                <li><strong>Insulin:</strong> 2-hour serum insulin in mu U/mL (typical: 14–846).</li>
-                <li><strong>BMI:</strong> Body Mass Index in kg/m&sup2; (typical: 18.2–67.1).</li>
-                <li><strong>Diabetes Pedigree Function:</strong> Genetic diabetes risk score (typical: 0.08–2.42).</li>
-                <li><strong>Age:</strong> Patient age in years (dataset range: 21–81).</li>
-            </ul>
-            <p class="disclaimer"><strong>Note:</strong> This tool is for educational purposes only and is not a substitute for professional medical advice or diagnosis.</p>
+{% macro render_field(field) %}
+<div class="form-group {% if field.name == 'bmi' %}has-calc{% endif %}">
+    <div class="label-row">
+        <label for="{{ field.name }}">
+            {{ field.label }}
+            {% if field.unit not in ('count', 'score') %}
+            <span class="unit-pill">{{ field.unit }}</span>
+            {% endif %}
+        </label>
+        <div class="label-actions">
+            {% if field.name == 'bmi' %}
+            <button type="button" class="calc-trigger" id="bmiCalcToggle" aria-expanded="false" aria-controls="bmiCalcPanel">
+                Calculate
+            </button>
+            {% endif %}
+            <button type="button" class="tooltip-btn" aria-label="Help for {{ field.label }}" aria-expanded="false">
+                ?
+                <span class="tooltip-text" role="tooltip">{{ field.tooltip }}</span>
+            </button>
         </div>
-    </details>
+    </div>
 
-    <form action="/predict" method="POST" class="prediction-form">
-        <div class="form-grid">
-
-            <div class="form-group">
-                <div class="label-row">
-                    <label for="pregnancies">Pregnancies</label>
-                    <span class="tooltip" tabindex="0" aria-label="Pregnancies help">?
-                        <span class="tooltip-text">Total number of times pregnant. Enter 0 if none.</span>
-                    </span>
-                </div>
-                <input id="pregnancies" type="number" step="1" min="0"
-                       name="pregnancies" placeholder="e.g. 2"
-                       value="{{ form_data.get('pregnancies', '') }}"
-                       aria-describedby="pregnancies-range" required>
-                <small id="pregnancies-range" class="range-hint">Range: 0 – 17 (must be &ge; 0)</small>
+    {% if field.name == 'bmi' %}
+    <div class="bmi-calc-panel" id="bmiCalcPanel" hidden>
+        <div class="bmi-calc-grid">
+            <div class="bmi-calc-input">
+                <label for="bmiHeight">Height (cm)</label>
+                <input id="bmiHeight" type="number" step="0.1" min="50" max="260" placeholder="e.g. 170">
             </div>
-
-            <div class="form-group">
-                <div class="label-row">
-                    <label for="glucose">Glucose (mg/dL)</label>
-                    <span class="tooltip" tabindex="0" aria-label="Glucose help">?
-                        <span class="tooltip-text">Plasma glucose concentration measured 2 hours after an oral glucose tolerance test.</span>
-                    </span>
-                </div>
-                <input id="glucose" type="number" step="any" min="0.01"
-                       name="glucose" placeholder="e.g. 120"
-                       value="{{ form_data.get('glucose', '') }}"
-                       aria-describedby="glucose-range" required>
-                <small id="glucose-range" class="range-hint">Typical: 70 – 199 mg/dL (&gt; 0)</small>
+            <div class="bmi-calc-input">
+                <label for="bmiWeight">Weight (kg)</label>
+                <input id="bmiWeight" type="number" step="0.1" min="15" max="350" placeholder="e.g. 72">
             </div>
+        </div>
+        <div class="bmi-calc-footer">
+            <span id="bmiCalcOutput" class="bmi-calc-output">Enter height &amp; weight</span>
+            <button type="button" class="btn-mini" id="applyBmiBtn" disabled>Use BMI</button>
+        </div>
+    </div>
+    {% endif %}
 
-            <div class="form-group">
-                <div class="label-row">
-                    <label for="blood_pressure">Blood Pressure (mm Hg)</label>
-                    <span class="tooltip" tabindex="0" aria-label="Blood Pressure help">?
-                        <span class="tooltip-text">Diastolic blood pressure (the bottom number in a BP reading).</span>
-                    </span>
-                </div>
-                <input id="blood_pressure" type="number" step="any" min="0.01"
-                       name="blood_pressure" placeholder="e.g. 70"
-                       value="{{ form_data.get('blood_pressure', '') }}"
-                       aria-describedby="bp-range" required>
-                <small id="bp-range" class="range-hint">Typical: 40 – 122 mm Hg (&gt; 0)</small>
+    <input
+        id="{{ field.name }}"
+        name="{{ field.name }}"
+        type="number"
+        step="{{ field.step }}"
+        min="{{ field.min_html }}"
+        placeholder="{{ field.placeholder }}"
+        value="{{ form_data.get(field.name, '') }}"
+        data-typical-min="{{ field.typical_min }}"
+        data-typical-max="{{ field.typical_max }}"
+        data-range-label="{{ field.range_label }}"
+        aria-describedby="{{ field.name }}-hint"
+        required
+    >
+    <div class="hint-row">
+        <small id="{{ field.name }}-hint" class="range-hint">Typical: {{ field.range_label }}</small>
+        <small class="range-note" data-note-for="{{ field.name }}" hidden></small>
+    </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<section class="hero">
+    <div class="hero-badges">
+        <span class="pill-badge">Logistic Regression</span>
+        <span class="pill-badge">8 Health Metrics</span>
+        <span class="pill-badge">Instant Screening</span>
+    </div>
+    <h1>Diabetes Risk Assessment</h1>
+    <p class="hero-subtitle">
+        Enter patient measurements below to estimate diabetes risk, view the key factors behind the prediction, and get practical wellness tips.
+    </p>
+</section>
+
+<div class="main-layout">
+    <section class="card form-card" aria-labelledby="assessment-heading">
+        <div class="card-header">
+            <div>
+                <h2 id="assessment-heading">Health Metrics Form</h2>
+                <p class="card-desc">Hover or tap any <strong>?</strong> icon for quick measurement help.</p>
             </div>
-
-            <div class="form-group">
-                <div class="label-row">
-                    <label for="skin_thickness">Skin Thickness (mm)</label>
-                    <span class="tooltip" tabindex="0" aria-label="Skin Thickness help">?
-                        <span class="tooltip-text">Triceps skin fold thickness, used to estimate body fat percentage.</span>
-                    </span>
-                </div>
-                <input id="skin_thickness" type="number" step="any" min="0.01"
-                       name="skin_thickness" placeholder="e.g. 25"
-                       value="{{ form_data.get('skin_thickness', '') }}"
-                       aria-describedby="skin-range" required>
-                <small id="skin-range" class="range-hint">Typical: 7 – 99 mm (&gt; 0)</small>
+            <div class="preset-group" aria-label="Try sample inputs">
+                <button type="button" class="preset-btn preset-low" data-preset="low">Low-Risk Sample</button>
+                <button type="button" class="preset-btn preset-high" data-preset="high">High-Risk Sample</button>
             </div>
-
-            <div class="form-group">
-                <div class="label-row">
-                    <label for="insulin">Insulin (mu U/mL)</label>
-                    <span class="tooltip" tabindex="0" aria-label="Insulin help">?
-                        <span class="tooltip-text">2-hour serum insulin level measured after a glucose load.</span>
-                    </span>
-                </div>
-                <input id="insulin" type="number" step="any" min="0.01"
-                       name="insulin" placeholder="e.g. 80"
-                       value="{{ form_data.get('insulin', '') }}"
-                       aria-describedby="insulin-range" required>
-                <small id="insulin-range" class="range-hint">Typical: 14 – 846 mu U/mL (&gt; 0)</small>
-            </div>
-
-            <div class="form-group">
-                <div class="label-row">
-                    <label for="bmi">BMI (kg/m&sup2;)</label>
-                    <span class="tooltip" tabindex="0" aria-label="BMI help">?
-                        <span class="tooltip-text">Body Mass Index: weight (kg) divided by height squared (m&sup2;).</span>
-                    </span>
-                </div>
-                <input id="bmi" type="number" step="any" min="0.01"
-                       name="bmi" placeholder="e.g. 28.5"
-                       value="{{ form_data.get('bmi', '') }}"
-                       aria-describedby="bmi-range" required>
-                <small id="bmi-range" class="range-hint">Typical: 18.2 – 67.1 kg/m&sup2; (&gt; 0)</small>
-            </div>
-
-            <div class="form-group">
-                <div class="label-row">
-                    <label for="diabetes_pedigree">Diabetes Pedigree Function</label>
-                    <span class="tooltip" tabindex="0" aria-label="Diabetes Pedigree Function help">?
-                        <span class="tooltip-text">Score estimating genetic likelihood of diabetes based on family history.</span>
-                    </span>
-                </div>
-                <input id="diabetes_pedigree" type="number" step="any" min="0"
-                       name="diabetes_pedigree" placeholder="e.g. 0.50"
-                       value="{{ form_data.get('diabetes_pedigree', '') }}"
-                       aria-describedby="dpf-range" required>
-                <small id="dpf-range" class="range-hint">Typical: 0.08 – 2.42 (&ge; 0)</small>
-            </div>
-
-            <div class="form-group">
-                <div class="label-row">
-                    <label for="age">Age (years)</label>
-                    <span class="tooltip" tabindex="0" aria-label="Age help">?
-                        <span class="tooltip-text">Patient age in full years.</span>
-                    </span>
-                </div>
-                <input id="age" type="number" step="1" min="1"
-                       name="age" placeholder="e.g. 35"
-                       value="{{ form_data.get('age', '') }}"
-                       aria-describedby="age-range" required>
-                <small id="age-range" class="range-hint">Dataset: 21 – 81 years (&gt; 0)</small>
-            </div>
-
         </div>
 
-        <div class="button-row">
-            <button type="submit" class="btn-primary">Predict</button>
-            <a href="/" class="btn-secondary">Clear</a>
-        </div>
-    </form>
+        <form action="{{ url_for('predict') }}" method="POST" id="predictionForm" class="prediction-form">
+            <fieldset class="form-section">
+                <legend>
+                    <span class="legend-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 3h6v4l4 8a4 4 0 0 1-3.6 5.8H8.6A4 4 0 0 1 5 15l4-8V3z"/>
+                        </svg>
+                    </span>
+                    Lab &amp; Clinical Measurements
+                </legend>
+                <div class="form-grid">
+                    {% for field in clinical_fields %}
+                        {{ render_field(field) }}
+                    {% endfor %}
+                </div>
+            </fieldset>
 
+            <fieldset class="form-section">
+                <legend>
+                    <span class="legend-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="8" r="4"/>
+                            <path d="M4 20a8 8 0 0 1 16 0"/>
+                        </svg>
+                    </span>
+                    Personal &amp; History
+                </legend>
+                <div class="form-grid">
+                    {% for field in personal_fields %}
+                        {{ render_field(field) }}
+                    {% endfor %}
+                </div>
+            </fieldset>
+
+            <div class="button-row">
+                <button type="submit" class="btn-primary btn-lg">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 12h-4l-3 7L9 5l-3 7H2"/>
+                    </svg>
+                    Analyze Diabetes Risk
+                </button>
+                <a href="{{ url_for('home') }}" class="btn-secondary" id="clearFormBtn">Clear Form</a>
+            </div>
+        </form>
+    </section>
+
+    <aside class="sidebar">
+        <div class="card info-card">
+            <h3>How It Works</h3>
+            <ol class="steps-list">
+                <li>
+                    <span class="step-num">1</span>
+                    <div>
+                        <strong>Enter 8 Metrics</strong>
+                        <p>Fill in your clinical readings or load a sample profile to explore.</p>
+                    </div>
+                </li>
+                <li>
+                    <span class="step-num">2</span>
+                    <div>
+                        <strong>Scale &amp; Predict</strong>
+                        <p>Inputs are standardized with the trained scaler and scored via Logistic Regression.</p>
+                    </div>
+                </li>
+                <li>
+                    <span class="step-num">3</span>
+                    <div>
+                        <strong>Review Insights &amp; Tips</strong>
+                        <p>See your risk gauge, top contributing factors, and practical next steps.</p>
+                    </div>
+                </li>
+            </ol>
+        </div>
+
+        <div class="card info-card">
+            <div class="info-card-head">
+                <h3>Quick Reference Ranges</h3>
+                <a href="{{ url_for('about') }}" class="text-link">Full guide &rarr;</a>
+            </div>
+            <div class="mini-table-wrap">
+                <table class="mini-table">
+                    <thead>
+                        <tr>
+                            <th>Metric</th>
+                            <th>Dataset Range</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for field in reference_fields %}
+                        <tr>
+                            <td>{{ field.label }}</td>
+                            <td class="num-cell">{{ field.range_label }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card notice-card">
+            <div class="notice-head">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="12" y1="8" x2="12" y2="12"/>
+                    <line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+                <strong>Medical Disclaimer</strong>
+            </div>
+            <p>
+                This tool is intended for educational and demonstration purposes using the Pima Indians Diabetes dataset. Always consult a qualified healthcare professional for diagnosis or treatment.
+            </p>
+        </div>
+    </aside>
 </div>
 
 {% if prediction_text %}
@@ -164,15 +209,34 @@
     <div class="modal-card modal-{{ result_type | default('neutral') }}">
         <button type="button" class="modal-close" id="closeModalBtn" aria-label="Close popup">&times;</button>
 
-        <div class="modal-icon" aria-hidden="true">
-            {% if result_type == 'positive' %}
-                &#9888;
-            {% elif result_type == 'negative' %}
-                &#10003;
-            {% else %}
-                &#33;
-            {% endif %}
+        {% if result_type != 'error' and diabetes_prob is defined %}
+        {% set circumference = 326.73 %}
+        {% set target_offset = (circumference * (1 - (diabetes_prob / 100))) | round(2) %}
+        <div class="gauge-wrap" aria-label="Estimated diabetes risk {{ diabetes_prob }} percent">
+            <svg class="risk-gauge" viewBox="0 0 128 128" width="136" height="136">
+                <circle class="gauge-bg" cx="64" cy="64" r="52" />
+                <circle
+                    class="gauge-progress"
+                    cx="64" cy="64" r="52"
+                    data-circumference="{{ circumference }}"
+                    data-target-offset="{{ target_offset }}"
+                    style="stroke-dasharray: {{ circumference }}; stroke-dashoffset: {{ target_offset }};"
+                />
+            </svg>
+            <div class="gauge-center">
+                <span class="gauge-value">{{ diabetes_prob }}%</span>
+                <span class="gauge-label">Risk Score</span>
+            </div>
         </div>
+        {% else %}
+        <div class="modal-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+        </div>
+        {% endif %}
 
         <span class="modal-badge">
             {% if result_type == 'error' %}
@@ -189,13 +253,34 @@
         {% endif %}
 
         {% if confidence is defined and result_type != 'error' %}
-        <div class="modal-metrics">
-            <div class="metric-row">
-                <span>Model confidence: <strong>{{ confidence }}%</strong></span>
-                <span>Estimated risk: <strong>{{ diabetes_prob }}%</strong></span>
+        <div class="metric-chips">
+            <div class="metric-chip">
+                <span>Model Confidence</span>
+                <strong>{{ confidence }}%</strong>
             </div>
-            <div class="prob-track" aria-hidden="true">
-                <div class="prob-fill" style="width: {{ diabetes_prob }}%;"></div>
+            <div class="metric-chip">
+                <span>Estimated Risk</span>
+                <strong>{{ diabetes_prob }}%</strong>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if key_drivers %}
+        <div class="drivers-section">
+            <h3>Top Influencing Factors</h3>
+            <div class="drivers-list">
+                {% for driver in key_drivers %}
+                <div class="driver-item">
+                    <div class="driver-meta">
+                        <strong>{{ driver.label }}</strong>
+                        <span class="driver-val">{{ driver.value }}</span>
+                    </div>
+                    <span class="driver-pill driver-{{ driver.direction }}">
+                        {% if driver.direction == 'higher' %}&uarr;{% else %}&darr;{% endif %}
+                        {{ driver.impact }}
+                    </span>
+                </div>
+                {% endfor %}
             </div>
         </div>
         {% endif %}
@@ -221,50 +306,16 @@
         <p class="modal-disclaimer">Educational screening only — always consult a qualified doctor for medical advice.</p>
         {% endif %}
 
-        <div class="modal-actions">
+        <div class="modal-actions no-print">
             <button type="button" class="btn-primary" id="modalDoneBtn">
                 {% if result_type == 'error' %}Fix Input{% else %}Got It{% endif %}
             </button>
             {% if result_type != 'error' %}
-            <a href="/" class="btn-secondary">Check Another</a>
+            <button type="button" class="btn-secondary" id="printResultBtn">Print Summary</button>
+            <a href="{{ url_for('home') }}" class="btn-ghost">New Check</a>
             {% endif %}
         </div>
     </div>
 </div>
-
-<script>
-    (function () {
-        var modal = document.getElementById("resultModal");
-        if (!modal) return;
-        var closeBtn = document.getElementById("closeModalBtn");
-        var doneBtn = document.getElementById("modalDoneBtn");
-
-        function closeModal() {
-            modal.classList.add("is-closing");
-            document.body.classList.remove("modal-open");
-            setTimeout(function () {
-                modal.remove();
-            }, 180);
-        }
-
-        document.body.classList.add("modal-open");
-        closeBtn.addEventListener("click", closeModal);
-        doneBtn.addEventListener("click", closeModal);
-        modal.addEventListener("click", function (event) {
-            if (event.target === modal) {
-                closeModal();
-            }
-        });
-        document.addEventListener("keydown", function (event) {
-            if (event.key === "Escape") {
-                closeModal();
-            }
-        });
-
-        doneBtn.focus();
-    })();
-</script>
 {% endif %}
-
-</body>
-</html>
+{% endblock %}
